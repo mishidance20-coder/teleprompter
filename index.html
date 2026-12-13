@@ -71,6 +71,13 @@ kbd{font:inherit;padding:1px 7px;border:1px solid var(--line);border-radius:6px;
 #send p{margin:0;color:var(--soft);font-size:15px}
 #qr{background:#fff;padding:12px;border-radius:12px;justify-self:center}
 #qr img,#qr canvas{display:block;width:100%;max-width:300px;height:auto}
+#done{position:absolute;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;padding:16px;z-index:5}
+#done.on{display:grid}
+#done>div{background:#1d1a20;border-radius:20px;padding:16px;width:100%;max-width:520px;display:grid;gap:12px;text-align:center}
+#done video{width:100%;max-height:55vh;border-radius:12px;background:#000}
+#done small{color:#b9b0bb;font-size:14px}
+#done button{background:#2a252d;border-color:#3b353f;color:#fff}
+#done .go{background:var(--acc);border-color:var(--acc)}
 #toast{position:absolute;top:16px;inset-inline:16px;margin:0 auto;max-width:560px;padding:12px 16px;border-radius:14px;background:#fff;color:#1d1a1f;font-size:16px;display:none;text-align:center}
 #toast.on{display:block}
 #count{position:absolute;inset:0;display:none;place-items:center;font-size:30vh;font-weight:700;color:#fff;background:rgba(0,0,0,.6)}
@@ -112,6 +119,18 @@ kbd{font:inherit;padding:1px 7px;border:1px solid var(--line);border-radius:6px;
   <div id="view"><div id="txt"></div></div>
   <div id="recInfo">00:00</div>
   <div id="toast"></div>
+  <div id="done">
+    <div>
+      <b>הסרטון מוכן. בדקי שהוא שלם:</b>
+      <video id="doneV" controls playsinline></video>
+      <div class="row" style="justify-content:center">
+        <button class="go" id="saveV">שמירה לטלפון</button>
+        <button id="dlV">הורדה כקובץ</button>
+        <button id="closeV">צילום חוזר</button>
+      </div>
+      <small>«שמירה לטלפון» פותח את תפריט השיתוף. שם בוחרים «שמירת סרטון» כדי שיישמר בגלריה.</small>
+    </div>
+  </div>
   <div id="fadeT"></div><div id="fadeB"></div>
   <div id="guide"></div>
   <div id="prog"></div>
@@ -247,7 +266,7 @@ async function recToggle(){
     try{recorder=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:8e6}:{})}catch(e){recorder=new MediaRecorder(stream)}
     recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
     recorder.onstop=recSave;
-    recorder.start(1000);
+    recorder.start();
     recT0=Date.now();stage.classList.add('recing');$('rec').textContent='■ עצירה';
     $('recInfo').textContent='00:00';
     recIv=setInterval(()=>{const s=Math.floor((Date.now()-recT0)/1000);$('recInfo').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
@@ -266,12 +285,27 @@ function recSave(){
   const ext=type.includes('mp4')?'mp4':'webm';
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   const name=`צילום-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.${ext}`;
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
-  toast('הסרטון נשמר בהורדות: '+name,7000);
+  if(lastUrl)URL.revokeObjectURL(lastUrl);
+  lastUrl=URL.createObjectURL(blob);lastBlob=blob;lastName=name;
+  const v=$('doneV');v.src=lastUrl;v.load();
+  $('done').classList.add('on');
   if(!stage.classList.contains('on'))camOff();
 }
+let lastUrl='',lastBlob=null,lastName='';
+function download(){
+  const a=document.createElement('a');a.href=lastUrl;a.download=lastName;document.body.appendChild(a);a.click();a.remove();
+  toast('הסרטון ירד: '+lastName,6000);
+}
+$('saveV').onclick=async()=>{
+  if(!lastBlob)return;
+  const f=new File([lastBlob],lastName,{type:lastBlob.type});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}
+  }
+  download();
+};
+$('dlV').onclick=()=>{if(lastBlob)download()};
+$('closeV').onclick=()=>{$('doneV').pause();$('done').classList.remove('on')};
 function poke(){stage.classList.remove('idle');clearTimeout(idleT);if(playing)idleT=setTimeout(()=>stage.classList.add('idle'),2200)}
 
 function open(){
