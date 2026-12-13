@@ -64,6 +64,13 @@ kbd{font:inherit;padding:1px 7px;border:1px solid var(--line);border-radius:6px;
 #recInfo{position:absolute;top:14px;inset-inline-end:16px;display:none;align-items:center;gap:8px;font-size:18px;font-weight:700;background:rgba(0,0,0,.55);padding:4px 12px;border-radius:20px;font-variant-numeric:tabular-nums}
 #recInfo::before{content:"";width:12px;height:12px;border-radius:50%;background:#ff2d4a}
 #stage.recing #recInfo{display:flex}
+#send{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;padding:16px;z-index:9}
+#send.on{display:grid}
+#send>div{background:var(--panel);color:var(--ink);border-radius:20px;padding:20px;max-width:380px;width:100%;display:grid;gap:12px;text-align:center}
+#send h2{margin:0;font-size:24px}
+#send p{margin:0;color:var(--soft);font-size:15px}
+#qr{background:#fff;padding:12px;border-radius:12px;justify-self:center}
+#qr img,#qr canvas{display:block;width:100%;max-width:300px;height:auto}
 #toast{position:absolute;top:16px;inset-inline:16px;margin:0 auto;max-width:560px;padding:12px 16px;border-radius:14px;background:#fff;color:#1d1a1f;font-size:16px;display:none;text-align:center}
 #toast.on{display:block}
 #count{position:absolute;inset:0;display:none;place-items:center;font-size:30vh;font-weight:700;color:#fff;background:rgba(0,0,0,.6)}
@@ -80,6 +87,7 @@ kbd{font:inherit;padding:1px 7px;border:1px solid var(--line);border-radius:6px;
   <textarea id="src" aria-label="הטקסט לקריאה" placeholder="הדביקי כאן את הטקסט..."></textarea>
   <div class="row">
     <button class="go" id="start">התחילי ▶</button>
+    <button id="toPhone">שליחה לטלפון</button>
     <button id="clear">ניקוי</button>
     <span class="meta" id="meta"></span>
   </div>
@@ -121,6 +129,19 @@ kbd{font:inherit;padding:1px 7px;border:1px solid var(--line);border-radius:6px;
   </div>
 </div>
 
+<div id="send" role="dialog" aria-modal="true" aria-labelledby="sendH">
+  <div>
+    <h2 id="sendH">שליחה לטלפון</h2>
+    <p>פתחי את המצלמה בטלפון וכווני אותה לריבוע. הטלפרומפטר ייפתח בטלפון עם הטקסט הזה.</p>
+    <div id="qr"></div>
+    <p>אפשר גם להעתיק את הקישור ולשלוח אותו לעצמך בווטסאפ.</p>
+    <div class="row" style="justify-content:center">
+      <button class="go" id="copyL">העתקת קישור</button>
+      <button id="sendX">סגירה</button>
+    </div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -311,6 +332,29 @@ const ro=new ResizeObserver(()=>{if(stage.classList.contains('on'))layout()});ro
 
 const MY='כמו שאין שתי לידות זהות, אין אצלי ליווי זהה\nבואי נרכיב יחד את המעטפת שאת רוצה, לאורך כל הדרך\nהפעם, אני כאן בשבילך\nתרשי לעצמך להישען\nהלקוחות שלי הכי מתקשות לעצור רגע בשביל ההריון שלהן\nכי הן תמיד מגיעות לעצמן אחרונות\nהטעות הכי נפוצה שאני רואה אצלן היא\nלהגיד לעצמן «ילדתי כבר פעם, יהיה בסדר»\nולהשאיר בצד את מה שעוד יושב להן מהלידה הקודמת';
 if(!st.text||st.text.startsWith('שלום לכולן!'))st.text=MY;
+
+const SITE='https://mishidance20-coder.github.io/teleprompter/';
+const enc=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+if(location.hash.startsWith('#t=')){
+  try{st.text=dec(location.hash.slice(3));save()}catch(e){}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+let link='';
+$('toPhone').onclick=()=>{
+  st.text=src.value;save();
+  link=SITE+'#t='+enc(st.text);
+  const q=$('qr');q.textContent='';
+  try{new QRCode(q,{text:link,width:600,height:600,correctLevel:QRCode.CorrectLevel.L})}
+  catch(e){q.textContent='הטקסט ארוך מדי לריבוע. השתמשי בהעתקת הקישור.'}
+  $('send').classList.add('on');$('copyL').focus();
+};
+$('copyL').onclick=()=>{
+  navigator.clipboard.writeText(link).then(()=>{$('copyL').textContent='הועתק ✓';setTimeout(()=>$('copyL').textContent='העתקת קישור',2000)})
+  .catch(()=>{$('copyL').textContent='לא הצלחתי להעתיק'});
+};
+$('sendX').onclick=()=>$('send').classList.remove('on');
+$('send').addEventListener('click',e=>{if(e.target.id==='send')$('send').classList.remove('on')});
 syncForm();
 }
 </script>
