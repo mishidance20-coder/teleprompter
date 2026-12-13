@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>טלפרומפטר</title>
+<meta name="claude:search" content="A Hebrew teleprompter: paste a script, press start, and the text scrolls up smoothly on a dark screen with a reading line. Controls for speed, text size, mirror mode, margins and a countdown, with keyboard and touch shortcuts. When opened as a local file it can show the camera behind the text and record a video while the text scrolls. Works like an autocue or prompter app for recording videos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4efe9,#121014);--ink:light-dark(#1d1a1f,#f1ece6);--soft:light-dark(#6d6470,#a79fa9);--panel:light-dark(#fff,#1d1a20);--line:light-dark(#ddd4cb,#332e36);--acc:#c2456b;--acc2:light-dark(#8e2d4c,#e98aa6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,Arial,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700;font-size:18px;padding:0 28px}
+#edit{max-width:1000px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:16px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0}
+.sub{margin:4px 0 0;color:var(--soft)}
+textarea{width:100%;min-height:46vh;padding:18px;border-radius:16px;border:1px solid var(--line);background:var(--panel);font-size:19px;line-height:1.7;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.meta{color:var(--soft);font-size:15px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;padding:16px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+label{display:grid;gap:4px;font-size:15px}
+label b{font-weight:500}label span{color:var(--soft)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.keys{font-size:14px;color:var(--soft);margin:0}
+kbd{font:inherit;padding:1px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+
+#stage{position:fixed;inset:0;background:#000;color:#fff;display:none;overflow:hidden;touch-action:none;user-select:none}
+#stage.on{display:block}
+#view{position:absolute;inset:0;overflow:hidden}
+#txt{position:absolute;inset-inline:0;top:0;margin:0 auto;white-space:pre-wrap;font-weight:500;line-height:1.45;will-change:transform}
+#stage.mir #view{transform:scaleX(-1)}
+#stage.flip #view{transform:scaleY(-1)}
+#stage.mir.flip #view{transform:scale(-1,-1)}
+#guide{position:absolute;inset-inline:0;height:0;border-top:2px solid rgba(194,69,107,.85);pointer-events:none}
+#guide::before,#guide::after{content:"";position:absolute;top:-11px;border:10px solid transparent}
+#guide::before{inset-inline-start:0;border-inline-start-color:var(--acc)}
+#guide::after{inset-inline-end:0;border-inline-end-color:var(--acc)}
+#fadeT,#fadeB{position:absolute;inset-inline:0;height:18vh;pointer-events:none}
+#fadeT{top:0;background:linear-gradient(#000,transparent)}
+#fadeB{bottom:0;background:linear-gradient(transparent,#000)}
+#bar{position:absolute;inset-inline:0;bottom:0;padding:12px max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;background:rgba(18,16,20,.92);transition:opacity .4s}
+#bar button{background:#2a252d;border-color:#3b353f;color:#fff}
+#bar .go{background:var(--acc);border-color:var(--acc);min-width:110px}
+#bar .val{min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums}
+#bar .grp{display:flex;gap:4px;align-items:center;background:#1f1b22;border-radius:14px;padding:3px}
+#bar .lb{font-size:13px;color:#b9b0bb;padding-inline:6px}
+#stage.play.idle #bar{opacity:0;pointer-events:none}
+#stage.play.idle{cursor:none}
+#prog{position:absolute;top:0;inset-inline-start:0;height:4px;background:var(--acc);width:0}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+#shade{position:absolute;inset:0;background:rgba(0,0,0,.6);display:none;pointer-events:none}
+#stage.cam #cam,#stage.cam #shade{display:block}
+#stage.cam #fadeT,#stage.cam #fadeB{display:none}
+#stage.cam #txt{text-shadow:0 2px 6px #000}
+#rec{background:#2a252d}
+#stage.recing #rec{background:#d11f3a!important;border-color:#d11f3a!important}
+#recInfo{position:absolute;top:14px;inset-inline-end:16px;display:none;align-items:center;gap:8px;font-size:18px;font-weight:700;background:rgba(0,0,0,.55);padding:4px 12px;border-radius:20px;font-variant-numeric:tabular-nums}
+#recInfo::before{content:"";width:12px;height:12px;border-radius:50%;background:#ff2d4a}
+#stage.recing #recInfo{display:flex}
+#toast{position:absolute;top:16px;inset-inline:16px;margin:0 auto;max-width:560px;padding:12px 16px;border-radius:14px;background:#fff;color:#1d1a1f;font-size:16px;display:none;text-align:center}
+#toast.on{display:block}
+#count{position:absolute;inset:0;display:none;place-items:center;font-size:30vh;font-weight:700;color:#fff;background:rgba(0,0,0,.6)}
+#count.on{display:grid}
+@media(prefers-reduced-motion:reduce){#bar{transition:none}}
+</style>
+</head>
+<body>
+<main id="edit">
+  <div>
+    <h1>טלפרומפטר</h1>
+    <p class="sub">מדביקים טקסט, לוחצים «התחילי», והטקסט גולל לבד מול העיניים.</p>
+  </div>
+  <textarea id="src" aria-label="הטקסט לקריאה" placeholder="הדביקי כאן את הטקסט..."></textarea>
+  <div class="row">
+    <button class="go" id="start">התחילי ▶</button>
+    <button id="clear">ניקוי</button>
+    <span class="meta" id="meta"></span>
+  </div>
+  <div class="set">
+    <label><b>מהירות</b><input type="range" id="speed" min="1" max="20" step="1"><span id="speedV"></span></label>
+    <label><b>גודל טקסט</b><input type="range" id="size" min="24" max="120" step="2"><span id="sizeV"></span></label>
+    <label><b>רוחב שורה</b><input type="range" id="width" min="40" max="100" step="5"><span id="widthV"></span></label>
+    <label><b>מיקום קו הקריאה</b><input type="range" id="line" min="15" max="60" step="5"><span id="lineV"></span></label>
+    <div>
+      <div class="chk"><input type="checkbox" id="mir"><label for="mir">מראה (היפוך ימין-שמאל)</label></div>
+      <div class="chk"><input type="checkbox" id="cd"><label for="cd">ספירה לאחור 3 שניות</label></div>
+      <div class="chk"><input type="checkbox" id="center"><label for="center">טקסט ממורכז</label></div>
+    </div>
+  </div>
+  <p class="keys">לצילום: במסך הקריאה לוחצים «● הקלטה». אחרי ספירה לאחור המצלמה מקליטה והטקסט מתחיל לגלול. לחיצה נוספת על ההקלטה עוצרת, והסרטון נשמר בתיקיית ההורדות.</p>
+  <p class="keys">קיצורים במסך הקריאה: <kbd>R</kbd> הקלטה/עצירה · <kbd>רווח</kbd> עצירה/המשך · <kbd>↑</kbd><kbd>↓</kbd> מהירות · <kbd>+</kbd><kbd>-</kbd> גודל · <kbd>Home</kbd> להתחלה · <kbd>Esc</kbd> חזרה לעריכה. בטלפון: הקשה עוצרת וממשיכה, גרירה מזיזה את הטקסט.</p>
+</main>
+
+<div id="stage" aria-live="off">
+  <video id="cam" muted playsinline autoplay></video>
+  <div id="shade"></div>
+  <div id="view"><div id="txt"></div></div>
+  <div id="recInfo">00:00</div>
+  <div id="toast"></div>
+  <div id="fadeT"></div><div id="fadeB"></div>
+  <div id="guide"></div>
+  <div id="prog"></div>
+  <div id="count"></div>
+  <div id="bar">
+    <button id="back" aria-label="חזרה לעריכה">✕ עריכה</button>
+    <button id="top" aria-label="להתחלה">⇤ התחלה</button>
+    <button class="go" id="play">▶ התחילי</button>
+    <div class="grp"><span class="lb">מהירות</span><button id="sDn" aria-label="לאט יותר">−</button><span class="val" id="sV"></span><button id="sUp" aria-label="מהר יותר">+</button></div>
+    <div class="grp"><span class="lb">גודל</span><button id="zDn" aria-label="טקסט קטן יותר">−</button><span class="val" id="zV"></span><button id="zUp" aria-label="טקסט גדול יותר">+</button></div>
+    <button id="camB">מצלמה</button>
+    <button id="rec">● הקלטה</button>
+    <button id="mirB">מראה</button>
+    <button id="fs">מסך מלא</button>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const K='tp-v1';
+let st={text:'',speed:6,size:56,width:80,line:35,mir:false,cd:true,center:false};
+try{Object.assign(st,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}};
+
+const src=$('src'),stage=$('stage'),txt=$('txt'),view=$('view');
+let y=0,playing=false,last=0,idleT=0,counting=false;
+
+function meta(){
+  const w=(src.value.trim().match(/\S+/g)||[]).length;
+  const min=w/130;
+  $('meta').textContent=w?`${w} מילים · כ-${min<1?Math.max(1,Math.round(min*60))+' שניות':Math.round(min*10)/10+' דקות'} הקראה`:'';
+}
+function syncForm(){
+  src.value=st.text;
+  for(const k of ['speed','size','width','line'])$(k).value=st[k];
+  $('mir').checked=st.mir;$('cd').checked=st.cd;$('center').checked=st.center;
+  labels();meta();
+}
+function labels(){
+  $('speedV').textContent=st.speed;$('sizeV').textContent=st.size+'px';
+  $('widthV').textContent=st.width+'%';$('lineV').textContent=st.line+'% מלמעלה';
+  $('sV').textContent=st.speed;$('zV').textContent=st.size;
+}
+function lineY(){return view.clientHeight*st.line/100}
+function maxY(){return Math.max(0,txt.offsetHeight-view.clientHeight*0.2)}
+function layout(){
+  txt.style.fontSize=st.size+'px';
+  txt.style.width=st.width+'%';
+  txt.style.paddingTop=lineY()+'px';
+  txt.style.paddingBottom=view.clientHeight+'px';
+  txt.style.textAlign=st.center?'center':'start';
+  $('guide').style.top=lineY()+'px';
+  stage.classList.toggle('mir',st.mir);
+  $('mirB').style.borderColor=st.mir?'var(--acc)':'';
+  labels();draw();
+}
+function draw(){
+  y=Math.min(Math.max(0,y),maxY());
+  txt.style.transform=`translateY(${-y}px)`;
+  const m=Math.max(1,txt.offsetHeight-view.clientHeight*2);
+  $('prog').style.width=Math.min(100,y/m*100)+'%';
+}
+function tick(t){
+  if(!playing)return;
+  const dt=Math.min(.1,(t-last)/1000);last=t;
+  y+=st.speed*st.size*0.09*dt;
+  draw();
+  if(y>=maxY()){setPlay(false);return}
+  requestAnimationFrame(tick);
+}
+function setPlay(p){
+  playing=p;stage.classList.toggle('play',p);
+  $('play').textContent=p?'❚❚ עצירה':'▶ המשך';
+  if(p){last=performance.now();requestAnimationFrame(tick);poke()}
+}
+function toggle(){
+  if(counting)return;
+  if(playing){setPlay(false);return}
+  if(y>=maxY())y=0;
+  if(st.cd)countdown();else setPlay(true);
+}
+function countdown(after){
+  counting=true;let n=3;const c=$('count');c.classList.add('on');c.textContent=n;
+  const iv=setInterval(()=>{n--;if(n>0){c.textContent=n}else{clearInterval(iv);c.classList.remove('on');counting=false;if(after)after();setPlay(true)}},800);
+}
+
+let stream=null,recorder=null,chunks=[],recT0=0,recIv=0,toastT=0;
+function toast(m,ms){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),ms||4000)}
+async function camOn(){
+  if(stream)return true;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('הדפדפן הזה לא נותן גישה למצלמה. פתחי את הקובץ index.html מהמחשב ב-Chrome.',7000);return false}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true}});
+  }catch(e){
+    toast(e.name==='NotAllowedError'?'אין הרשאה למצלמה. אם את בתוך הקישור של Claude: פתחי את הקובץ index.html מהמחשב ב-Chrome ואשרי מצלמה ומיקרופון.':'לא הצלחתי לפתוח את המצלמה: '+e.name,8000);
+    return false;
+  }
+  $('cam').srcObject=stream;stage.classList.add('cam');$('camB').style.borderColor='var(--acc)';
+  return true;
+}
+function camOff(){
+  if(recorder)return;
+  if(stream){for(const t of stream.getTracks())t.stop();stream=null}
+  $('cam').srcObject=null;stage.classList.remove('cam');$('camB').style.borderColor='';
+}
+function pickType(){
+  for(const t of ['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'])
+    if(window.MediaRecorder&&MediaRecorder.isTypeSupported(t))return t;
+  return '';
+}
+async function recToggle(){
+  if(recorder){recStop();return}
+  if(counting)return;
+  if(!window.MediaRecorder){toast('הדפדפן הזה לא יודע להקליט. נסי ב-Chrome.',6000);return}
+  if(!await camOn())return;
+  setPlay(false);
+  countdown(()=>{
+    const type=pickType();chunks=[];
+    try{recorder=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:8e6}:{})}catch(e){recorder=new MediaRecorder(stream)}
+    recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    recorder.onstop=recSave;
+    recorder.start(1000);
+    recT0=Date.now();stage.classList.add('recing');$('rec').textContent='■ עצירה';
+    $('recInfo').textContent='00:00';
+    recIv=setInterval(()=>{const s=Math.floor((Date.now()-recT0)/1000);$('recInfo').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
+  });
+}
+function recStop(){
+  if(!recorder)return;
+  setPlay(false);
+  try{recorder.stop()}catch(e){}
+  clearInterval(recIv);stage.classList.remove('recing');$('rec').textContent='● הקלטה';
+}
+function recSave(){
+  const type=(recorder&&recorder.mimeType)||'video/webm';
+  recorder=null;
+  const blob=new Blob(chunks,{type});chunks=[];
+  const ext=type.includes('mp4')?'mp4':'webm';
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const name=`צילום-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.${ext}`;
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  toast('הסרטון נשמר בהורדות: '+name,7000);
+  if(!stage.classList.contains('on'))camOff();
+}
+function poke(){stage.classList.remove('idle');clearTimeout(idleT);if(playing)idleT=setTimeout(()=>stage.classList.add('idle'),2200)}
+
+function open(){
+  st.text=src.value;save();
+  if(!st.text.trim()){src.focus();return}
+  txt.textContent=st.text;
+  $('edit').style.display='none';stage.classList.add('on');
+  y=0;layout();$('play').textContent='▶ התחילי';poke();
+}
+function close(){
+  recStop();camOff();
+  setPlay(false);stage.classList.remove('on','idle');$('edit').style.display='';
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  syncForm();
+}
+const speed=d=>{st.speed=Math.min(20,Math.max(1,st.speed+d));save();labels()};
+const size=d=>{const r=y/Math.max(1,txt.offsetHeight);st.size=Math.min(120,Math.max(24,st.size+d));save();layout();y=r*txt.offsetHeight;draw()};
+
+src.addEventListener('input',()=>{st.text=src.value;save();meta()});
+for(const k of ['speed','size','width','line'])$(k).addEventListener('input',e=>{st[k]=+e.target.value;save();labels()});
+for(const k of ['mir','cd','center'])$(k).addEventListener('change',e=>{st[k]=e.target.checked;save()});
+$('start').onclick=open;
+$('clear').onclick=()=>{src.value='';st.text='';save();meta();src.focus()};
+$('back').onclick=close;
+$('top').onclick=()=>{y=0;draw()};
+$('play').onclick=toggle;
+$('sUp').onclick=()=>speed(1);$('sDn').onclick=()=>speed(-1);
+$('zUp').onclick=()=>size(4);$('zDn').onclick=()=>size(-4);
+$('camB').onclick=()=>{if(stream)camOff();else camOn()};
+$('rec').onclick=recToggle;
+$('mirB').onclick=()=>{st.mir=!st.mir;save();layout()};
+$('fs').onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen();p&&p.catch(()=>{})}catch(e){}};
+$('bar').addEventListener('pointerdown',e=>e.stopPropagation());
+
+let drag=null;
+view.addEventListener('pointerdown',e=>{drag={y0:e.clientY,s:y,moved:false};view.setPointerCapture(e.pointerId)});
+view.addEventListener('pointermove',e=>{poke();if(!drag)return;const d=e.clientY-drag.y0;if(Math.abs(d)>8)drag.moved=true;if(drag.moved){y=drag.s-d;draw()}});
+view.addEventListener('pointerup',()=>{if(drag&&!drag.moved)toggle();drag=null});
+stage.addEventListener('pointermove',poke);
+stage.addEventListener('wheel',e=>{e.preventDefault();y+=e.deltaY;draw();poke()},{passive:false});
+
+document.addEventListener('keydown',e=>{
+  if(!stage.classList.contains('on')){if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))open();return}
+  const k=e.key;poke();
+  if(k===' '||k==='Enter'){e.preventDefault();if(document.activeElement.tagName==='BUTTON'&&k==='Enter')return;toggle()}
+  else if(k==='ArrowUp'){e.preventDefault();speed(1)}
+  else if(k==='ArrowDown'){e.preventDefault();speed(-1)}
+  else if(k==='+'||k==='='){size(4)}
+  else if(k==='-'){size(-4)}
+  else if(k==='PageDown'){y+=view.clientHeight*.6;draw()}
+  else if(k==='PageUp'){y-=view.clientHeight*.6;draw()}
+  else if(k==='Home'){y=0;draw()}
+  else if(k==='r'||k==='R'||k==='ר'){recToggle()}
+  else if(k==='m'||k==='M'||k==='צ'){st.mir=!st.mir;save();layout()}
+  else if(k==='Escape'&&!document.fullscreenElement)close();
+});
+const ro=new ResizeObserver(()=>{if(stage.classList.contains('on'))layout()});ro.observe(view);
+
+if(!st.text)st.text='שלום לכולן!\n\nזה טקסט לדוגמה כדי לראות איך הטלפרומפטר עובד.\n\nאפשר למחוק אותו ולהדביק כאן את התסריט שלך.\n\nהטקסט גולל לאט כלפי מעלה, והקו הוורוד מסמן איפה לקרוא.\n\nהקשה על המסך עוצרת, הקשה נוספת ממשיכה.\n\nבהצלחה בצילום!';
+syncForm();
+}
+</script>
+</body>
+</html>
